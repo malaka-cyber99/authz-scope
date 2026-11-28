@@ -1,0 +1,22 @@
+# Lab targets for AuthZ-Scope. These run only on your own laptop.
+# Start:  docker compose up -d
+# Stop:   docker compose down     (this also resets the VAmPI database)
+
+services:
+  vampi-vulnerable:
+    image: erev0s/vampi:latest
+    container_name: vampi-vulnerable
+    environment:
+      vulnerable: "1"           # 1 = vulnerable mode
+      tokentimetolive: "3600"   # login token lasts 1 hour (the default is only 60 seconds)
+    ports:
+      - "127.0.0.1:5000:5000"   # only reachable from this laptop
+
+  vampi-secure:
+    image: erev0s/vampi:latest
+    container_name: vampi-secure
+    environment:
+      vulnerable: "0"           # 0 = secure mode, used to check for false positives
+      tokentimetolive: "3600"
+    ports:
+      - "127.0.0.1:5001:5000"

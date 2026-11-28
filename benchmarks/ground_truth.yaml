@@ -1,0 +1,78 @@
+# Ground truth for VAmPI: the real answers, found by hand on Day 1.
+# On Day 7, AuthZ-Scope and OWASP ZAP are both scored against this list.
+#
+# How to fill it in:
+#   observed_vulnerable_mode  = what you saw on port 5000
+#   observed_secure_mode      = what you saw on port 5001
+#   vulnerable                = true or false, based on your own test
+#   in_scope_v1               = true if AuthZ-Scope v1.0 should find it (BOLA / BFLA)
+
+target: VAmPI (erev0s/vampi:latest)
+tested_by: Anuja
+tested_on: 2026-11-28
+
+findings:
+  - id: GT-01
+    type: BOLA
+    owasp: API1:2023
+    method: GET
+    path: /books/v1/{book_title}
+    test: user_b reads a book that user_a created
+    expected_if_secure: 401, 403 or 404
+    observed_vulnerable_mode: ""
+    observed_secure_mode: ""
+    vulnerable: null
+    in_scope_v1: true
+    notes: ""
+
+  - id: GT-02
+    type: BOLA (write)
+    owasp: API1:2023
+    method: PUT
+    path: /users/v1/{username}/password
+    test: user_b changes user_a's password
+    expected_if_secure: 401 or 403, and user_a's old password still works
+    observed_vulnerable_mode: ""
+    observed_secure_mode: ""
+    vulnerable: null
+    in_scope_v1: true
+    notes: ""
+
+  - id: GT-03
+    type: BOLA (write)
+    owasp: API1:2023
+    method: PUT
+    path: /users/v1/{username}/email
+    test: user_b changes user_a's email
+    expected_if_secure: 401 or 403
+    observed_vulnerable_mode: ""
+    observed_secure_mode: ""
+    vulnerable: null
+    in_scope_v1: true
+    notes: ""
+
+  - id: GT-04
+    type: BFLA
+    owasp: API5:2023
+    method: DELETE
+    path: /users/v1/{username}
+    test: user_b (not an admin) deletes another user
+    expected_if_secure: 401 or 403
+    observed_vulnerable_mode: ""
+    observed_secure_mode: ""
+    vulnerable: null
+    in_scope_v1: true
+    notes: ""
+
+  - id: GT-05
+    type: Excessive data exposure
+    owasp: API3:2023
+    method: GET
+    path: /users/v1/_debug
+    test: any caller reads every user's full details
+    expected_if_secure: no passwords or admin flags in the response
+    observed_vulnerable_mode: ""
+    observed_secure_mode: ""
+    vulnerable: null
+    in_scope_v1: false
+    notes: "Out of scope for v1.0, recorded for the report"

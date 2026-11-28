@@ -1,0 +1,9 @@
+# The scanner refuses any host that is not in this list.
+allowlist:
+  - localhost
+  - 127.0.0.1
+
+rate_limit_per_second: 5
+
+# PUT / PATCH / DELETE tests change data. Keep this true only for local lab targets.
+allow_write_tests: true

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Secrets: never commit real tokens
+.env
+
+# Scan output
+*.db
+reports/output/
+
+# Editors and OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

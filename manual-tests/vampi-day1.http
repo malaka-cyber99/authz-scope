@@ -1,0 +1,88 @@
+# Day 1 manual tests for VAmPI.
+# Use with the VS Code "REST Client" extension: click "Send Request" above each block.
+# The same requests can be pasted into Burp Suite Repeater.
+#
+# After the login requests, paste the tokens below (never commit real tokens).
+
+@base = http://localhost:5000
+@tokenA = PASTE_USER_A_TOKEN
+@tokenB = PASTE_USER_B_TOKEN
+
+### 0. Create and fill the database
+GET {{base}}/createdb
+
+### 1. Register User A
+POST {{base}}/users/v1/register
+Content-Type: application/json
+
+{"username": "user_a", "password": "PassA-123", "email": "user_a@example.com"}
+
+### 2. Register User B
+POST {{base}}/users/v1/register
+Content-Type: application/json
+
+{"username": "user_b", "password": "PassB-123", "email": "user_b@example.com"}
+
+### 3. Log in as User A (copy the token into @tokenA)
+POST {{base}}/users/v1/login
+Content-Type: application/json
+
+{"username": "user_a", "password": "PassA-123"}
+
+### 4. Log in as User B (copy the token into @tokenB)
+POST {{base}}/users/v1/login
+Content-Type: application/json
+
+{"username": "user_b", "password": "PassB-123"}
+
+### 5. User A adds a book with a secret
+POST {{base}}/books/v1
+Authorization: Bearer {{tokenA}}
+Content-Type: application/json
+
+{"book_title": "a_private_book", "secret": "only user_a should see this"}
+
+### 6. Baseline: User A reads their own book (expected: 200)
+GET {{base}}/books/v1/a_private_book
+Authorization: Bearer {{tokenA}}
+
+### 7. GT-01 attack: User B reads User A's book (secure: 401/403/404)
+GET {{base}}/books/v1/a_private_book
+Authorization: Bearer {{tokenB}}
+
+### 8. No token (expected: 401)
+GET {{base}}/books/v1/a_private_book
+
+### 9. GT-03 attack: User B changes User A's email (secure: 401/403)
+PUT {{base}}/users/v1/user_a/email
+Authorization: Bearer {{tokenB}}
+Content-Type: application/json
+
+{"email": "changed_by_b@example.com"}
+
+### 10. GT-04 attack: User B (not admin) deletes a user (secure: 401/403)
+### Register a throwaway user first, then delete it.
+POST {{base}}/users/v1/register
+Content-Type: application/json
+
+{"username": "throwaway", "password": "Throw-123", "email": "throwaway@example.com"}
+
+### 11. Delete the throwaway user as User B
+DELETE {{base}}/users/v1/throwaway
+Authorization: Bearer {{tokenB}}
+
+### 12. GT-05: debug endpoint (look for passwords or admin flags)
+GET {{base}}/users/v1/_debug
+
+### 13. GT-02 attack (do this LAST: it breaks User A's login)
+PUT {{base}}/users/v1/user_a/password
+Authorization: Bearer {{tokenB}}
+Content-Type: application/json
+
+{"password": "ChangedByB-123"}
+
+### 14. Check: does User A's old password still work?
+POST {{base}}/users/v1/login
+Content-Type: application/json
+
+{"username": "user_a", "password": "PassA-123"}

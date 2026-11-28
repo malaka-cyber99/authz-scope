@@ -1,0 +1,15 @@
+# Identities the scanner will use (Day 2).
+# Tokens come from the .env file, never from this file.
+target: http://localhost:5000
+
+identities:
+  owner:                          # User A
+    token: ${USER_A_TOKEN}
+    markers: ["user_a", "user_a@example.com"]
+  other:                          # User B
+    token: ${USER_B_TOKEN}
+    markers: ["user_b", "user_b@example.com"]
+  admin:
+    token: ${ADMIN_TOKEN}
+  anonymous:
+    token: null                   # no token
