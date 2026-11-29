@@ -1,29 +1,28 @@
 # Ground truth for VAmPI: the real answers, found by hand on Day 1.
 # On Day 7, AuthZ-Scope and OWASP ZAP are both scored against this list.
 #
-# How to fill it in:
-#   observed_vulnerable_mode  = what you saw on port 5000
-#   observed_secure_mode      = what you saw on port 5001
-#   vulnerable                = true or false, based on your own test
+#   observed_vulnerable_mode  = what was seen on port 5000
+#   observed_secure_mode      = what was seen on port 5001
+#   vulnerable                = true or false, based on the manual test
 #   in_scope_v1               = true if AuthZ-Scope v1.0 should find it (BOLA / BFLA)
 
 target: VAmPI (erev0s/vampi:latest)
-tested_by: Anuja
+tested_by: Malaka
 tested_on: 2026-11-28
 
 findings:
   - id: GT-01
-    type: BOLA
+    type: BOLA (read)
     owasp: API1:2023
     method: GET
     path: /books/v1/{book_title}
     test: user_b reads a book that user_a created
     expected_if_secure: 401, 403 or 404
-    observed_vulnerable_mode: ""
-    observed_secure_mode: ""
-    vulnerable: null
+    observed_vulnerable_mode: "200 OK, returned owner user_a and user_a's secret to user_b"
+    observed_secure_mode: "404 Not Found for user_b; user_a (owner) still gets 200 with the secret"
+    vulnerable: true
     in_scope_v1: true
-    notes: ""
+    notes: "Verified: tokenA sub=user_a, tokenB sub=user_b. No token gives 401. Secure mode returns 404 (does not confirm the object exists)."
 
   - id: GT-02
     type: BOLA (write)
@@ -32,11 +31,11 @@ findings:
     path: /users/v1/{username}/password
     test: user_b changes user_a's password
     expected_if_secure: 401 or 403, and user_a's old password still works
-    observed_vulnerable_mode: ""
-    observed_secure_mode: ""
-    vulnerable: null
+    observed_vulnerable_mode: "204 No Content; afterwards user_a's old password fails ('Password is not correct for the given username.')"
+    observed_secure_mode: "204 No Content, but user_a's old password still logs in (200); the attack had no effect on user_a"
+    vulnerable: true
     in_scope_v1: true
-    notes: ""
+    notes: "Effect verified by logging in as user_a with the old password. Vulnerable mode = account takeover of any user. Secure mode: status is still 204 but no effect, so effect verification (not status) is what distinguishes them."
 
   - id: GT-03
     type: BOLA (write)
@@ -45,11 +44,11 @@ findings:
     path: /users/v1/{username}/email
     test: user_b changes user_a's email
     expected_if_secure: 401 or 403
-    observed_vulnerable_mode: ""
+    observed_vulnerable_mode: "204 No Content, but user_a's email unchanged; user_b's own email changed instead"
     observed_secure_mode: ""
-    vulnerable: null
+    vulnerable: false
     in_scope_v1: true
-    notes: ""
+    notes: "Path username is ignored; the token owner's record is updated. A status-only scanner would report a false positive here."
 
   - id: GT-04
     type: BFLA
@@ -58,21 +57,34 @@ findings:
     path: /users/v1/{username}
     test: user_b (not an admin) deletes another user
     expected_if_secure: 401 or 403
-    observed_vulnerable_mode: ""
+    observed_vulnerable_mode: "401 Unauthorized, 'Only Admins may delete users!'"
     observed_secure_mode: ""
-    vulnerable: null
+    vulnerable: false
     in_scope_v1: true
-    notes: ""
+    notes: "Protected. Minor: 403 Forbidden would be the correct status for an authenticated non-admin."
 
   - id: GT-05
-    type: Excessive data exposure
+    type: Excessive data exposure, plaintext passwords
     owasp: API3:2023
     method: GET
     path: /users/v1/_debug
-    test: any caller reads every user's full details
-    expected_if_secure: no passwords or admin flags in the response
-    observed_vulnerable_mode: ""
+    test: no token, read every user's full record
+    expected_if_secure: 401, or no passwords and admin flags in the response
+    observed_vulnerable_mode: "200 OK without a token; returned every user's username, email, plaintext password and admin flag, including the admin account"
     observed_secure_mode: ""
-    vulnerable: null
+    vulnerable: true
     in_scope_v1: false
-    notes: "Out of scope for v1.0, recorded for the report"
+    notes: "High severity: leads straight to admin account takeover. Also shows passwords are stored in plaintext (CWE-256)."
+
+  - id: GT-06
+    type: Information disclosure / user enumeration
+    owasp: API3:2023
+    method: GET
+    path: /users/v1/{username}
+    test: no token, read any user's email by username
+    expected_if_secure: 401, or no email in the response
+    observed_vulnerable_mode: "200 OK, returned username and email without a token"
+    observed_secure_mode: ""
+    vulnerable: true
+    in_scope_v1: false
+    notes: "Low severity. Found while verifying GT-03."
