@@ -10,6 +10,10 @@ Broken Object Level Authorization (BOLA) is #1 in the OWASP API Security Top 10 
 
 ## How it will work
 
+
+Running against the vulnerable VAmPI (confirmed) and the secure build (blocked):
+
+![AuthZ-Scope finding BOLA](docs/screenshots/v0.1-scan.png)
 1. Read the target's OpenAPI spec.
 2. A local LLM (Ollama) plans tests: which parameters are object IDs, who owns what, which routes are admin-only.
 3. The engine replays each request as the owner, another user, an admin and no token.
