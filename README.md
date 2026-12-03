@@ -1,4 +1,4 @@
-# AuthZ-Scope
+# AI-Powered AuthZ-Scope
 
 AI-assisted API security scanner that finds broken access control (BOLA/IDOR and BFLA) and proves every finding with replayed evidence.
 
