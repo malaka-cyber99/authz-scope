@@ -6,7 +6,32 @@ AI-assisted API security scanner that finds broken access control (BOLA/IDOR and
 
 ## Why
 
+
 Broken Object Level Authorization (BOLA) is #1 in the OWASP API Security Top 10 (2023). Most scanners test one request at a time, so they miss it: finding BOLA needs two users and a comparison of what each one can reach.
+
+## Why AI-assisted
+
+AI is reshaping security work, so this tool is built to use AI where it genuinely
+helps — and to distrust it where it cannot be relied on.
+
+**What the AI does (suggests):**
+- Reads the OpenAPI spec and flags which parameters look like object IDs, who owns
+  what, and which routes are admin-only.
+- Writes a plain-language explanation, a CVSS vector and a suggested fix for each
+  confirmed finding.
+
+**What the AI does NOT do (the engine decides):**
+- The AI never reports a finding on its own. Every finding is proven by a
+  deterministic engine that replays the request as different users and compares
+  the responses.
+- During testing, a local model confidently gave a *wrong* definition of BOLA.
+  That is exactly why the engine — not the model — makes the final call.
+
+**AI suggests, the engine proves.** Every finding ships with the request and
+response that back it up.
+
+> Status: the deterministic engine and the "engine decides" guardrail are in place
+> (v0.1). The local-LLM planner and triage land in v0.2.   
 
 ## How it will work
 
