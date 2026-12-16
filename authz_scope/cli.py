@@ -1,4 +1,4 @@
-"""Command-line interface. Run a scan against the VAmPI lab and print the result.
+"""Command-line interface. Run a scan against the VAmPI lab and print the results.
 
 Usage:
     authz-scope scan --target http://localhost:5000     # vulnerable
@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import typer
 from rich.console import Console
-from rich.panel import Panel
+from rich.table import Table
 
 from .client import ScopedClient
 from .config import load_scope
-from .detector import check_bola_read
 from .lab import vampi
 from .models import Verdict
 from .scope_guard import ScopeGuard
@@ -27,7 +26,8 @@ def main() -> None:
     """AuthZ-Scope: an AI-assisted API access-control scanner."""
     # This empty callback makes 'scan' a real subcommand (authz-scope scan ...).
 
-VERDICT_COLOR = {
+
+VERDICT_STYLE = {
     Verdict.CONFIRMED: "bold red",
     Verdict.NEEDS_REVIEW: "yellow",
     Verdict.BLOCKED: "green",
@@ -38,47 +38,47 @@ VERDICT_COLOR = {
 
 @app.command()
 def scan(target: str = typer.Option("http://localhost:5000", help="Base URL of the VAmPI target.")):
-    """Run the BOLA-read test against a VAmPI target."""
+    """Run all access-control checks against a VAmPI target and print a results table."""
     scope = load_scope()
     guard = ScopeGuard(scope)
     client = ScopedClient(guard)
 
     console.print(f"[bold]AuthZ-Scope[/bold] scanning [cyan]{target}[/cyan]")
+    console.print("  setting up the lab and running checks ...")
 
     try:
-        # 1. Set up the lab (register, log in, create a book owned by User A).
-        console.print("  setting up the lab (users + a book) ...")
-        lab = vampi.seed(client, target)
-
-        book_url = f"{target}/books/v1/{lab.book_title}"
-        endpoint = "GET /books/v1/{book_title}"
-
-        # 2. Replay the SAME request as three identities.
-        console.print("  replaying the request as owner, other user, no token ...")
-        baseline = client.request("GET", book_url, "owner", token=lab.token_a)
-        attack = client.request("GET", book_url, "other", token=lab.token_b)
-        anon = client.request("GET", book_url, "anonymous", token=None)
-
-        # 3. Let the engine decide.
-        finding = check_bola_read(baseline, attack, anon, lab.owner_markers, endpoint)
+        findings = vampi.run_all_checks(client, target)
     except Exception as exc:  # noqa: BLE001 -- show the user a clean message
         console.print(f"[bold red]Error:[/bold red] {exc}")
         raise typer.Exit(code=1)
     finally:
         client.close()
 
-    # 4. Print the result.
-    color = VERDICT_COLOR.get(finding.verdict, "white")
-    lines = [
-        f"Endpoint : {finding.endpoint}",
-        f"Verdict  : [{color}]{finding.verdict.value}[/{color}]",
-        f"Reason   : {finding.reason}",
-        "",
-        "Evidence (status code per identity):",
-    ]
-    for ev in finding.evidence:
-        lines.append(f"  {ev.identity:<10} {ev.method} -> {ev.status}")
-    console.print(Panel("\n".join(lines), title="BOLA-read result", expand=False))
+    # Build a results table.
+    table = Table(title=f"AuthZ-Scope results for {target}")
+    table.add_column("Type", style="cyan", no_wrap=True)
+    table.add_column("Endpoint")
+    table.add_column("Verdict")
+    table.add_column("Evidence (identity -> status)")
+
+    confirmed = 0
+    for f in findings:
+        if f.verdict is Verdict.CONFIRMED:
+            confirmed += 1
+        style = VERDICT_STYLE.get(f.verdict, "white")
+        evidence = "  ".join(f"{ev.identity}->{ev.status}" for ev in f.evidence)
+        table.add_row(
+            f.test_type,
+            f.endpoint,
+            f"[{style}]{f.verdict.value}[/{style}]",
+            evidence,
+        )
+
+    console.print(table)
+    console.print(
+        f"\n[bold]{confirmed}[/bold] confirmed finding(s) out of {len(findings)} checks. "
+        "Every verdict is backed by the evidence above."
+    )
 
 
 if __name__ == "__main__":

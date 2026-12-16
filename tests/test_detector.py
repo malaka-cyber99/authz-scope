@@ -66,3 +66,42 @@ def test_skip_when_owner_cannot_read_own():
     attack = r("other", 200, OWNER_BOOK, text=str(OWNER_BOOK))
     finding = check_bola_read(baseline, attack, None, OWNER_MARKERS, EP)
     assert finding.verdict is Verdict.SKIP
+
+
+# --- BFLA tests ---
+
+from authz_scope.detector import check_bfla, check_bola_write  # noqa: E402
+
+BFLA_EP = "DELETE /users/v1/{username}"
+
+
+def test_bfla_blocked():
+    attack = r("other", 401, text="Only Admins may delete users!")
+    assert check_bfla(attack, BFLA_EP).verdict is Verdict.BLOCKED
+
+
+def test_bfla_confirmed():
+    attack = r("other", 200, {"message": "User deleted."}, text="User deleted.")
+    assert check_bfla(attack, BFLA_EP).verdict is Verdict.CONFIRMED
+
+
+# --- BOLA-write tests ---
+
+PW_EP = "PUT /users/v1/{username}/password"
+
+
+def test_bola_write_confirmed_when_victim_affected():
+    # 204 success AND the victim's data changed -> CONFIRMED
+    attack = r("other", 204, text="")
+    assert check_bola_write(attack, victim_affected=True, endpoint=PW_EP).verdict is Verdict.CONFIRMED
+
+
+def test_bola_write_not_a_finding_when_no_effect():
+    # 204 success BUT the victim did not change -> NOT a finding (the Day 1 trap)
+    attack = r("other", 204, text="")
+    assert check_bola_write(attack, victim_affected=False, endpoint=PW_EP).verdict is Verdict.NOT_A_FINDING
+
+
+def test_bola_write_blocked():
+    attack = r("other", 403, text="forbidden")
+    assert check_bola_write(attack, victim_affected=False, endpoint=PW_EP).verdict is Verdict.BLOCKED

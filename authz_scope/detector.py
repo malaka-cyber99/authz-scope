@@ -105,3 +105,66 @@ def check_bola_read(
         "owner's data and no token was refused.",
         evidence=evidence,
     )
+
+
+def check_bfla(attack: Replay, endpoint: str) -> Finding:
+    """BFLA: a non-admin user calling an admin-only action.
+
+    baseline is not needed here: if the server lets a normal user perform an
+    admin-only action (2xx), that is the finding. 401/403 means it is protected.
+    """
+    if attack.is_blocked:
+        return Finding(
+            "BFLA", endpoint, Verdict.BLOCKED,
+            f"Non-admin user was refused (status {attack.status}).",
+            evidence=[attack],
+        )
+    if attack.is_success:
+        return Finding(
+            "BFLA", endpoint, Verdict.CONFIRMED,
+            "A non-admin user performed an admin-only action and the server allowed it.",
+            evidence=[attack],
+        )
+    return Finding(
+        "BFLA", endpoint, Verdict.NOT_A_FINDING,
+        f"Non-admin user got status {attack.status}, not a successful admin action.",
+        evidence=[attack],
+    )
+
+
+def check_bola_write(attack: Replay, victim_affected: bool, endpoint: str,
+                     evidence: list[Replay] | None = None) -> Finding:
+    """BOLA (write): another user tries to CHANGE the owner's object.
+
+    A write is different from a read: the status code lies. The server can
+    answer 200/204 ("success") even when nothing happened to the victim. So the
+    decision depends on `victim_affected` -- did the owner's data actually change?
+    This is the Day 1 lesson encoded in code.
+    """
+    ev = evidence or [attack]
+
+    if attack.is_blocked:
+        return Finding(
+            "BOLA-write", endpoint, Verdict.BLOCKED,
+            f"Other user was refused (status {attack.status}).",
+            evidence=ev,
+        )
+    if not attack.is_success:
+        return Finding(
+            "BOLA-write", endpoint, Verdict.NOT_A_FINDING,
+            f"Other user got status {attack.status}, not a successful write.",
+            evidence=ev,
+        )
+    # 2xx. The key question: did the victim's data actually change?
+    if victim_affected:
+        return Finding(
+            "BOLA-write", endpoint, Verdict.CONFIRMED,
+            "Another user changed the owner's data. The change was verified on the victim.",
+            evidence=ev,
+        )
+    return Finding(
+        "BOLA-write", endpoint, Verdict.NOT_A_FINDING,
+        "Status was a success, but the victim's data did not change. "
+        "A status-only scanner would report a false positive here.",
+        evidence=ev,
+    )
