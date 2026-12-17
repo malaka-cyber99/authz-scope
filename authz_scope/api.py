@@ -15,6 +15,8 @@ allow-listed host (default: localhost). Scanning anything else is refused.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
@@ -25,9 +27,17 @@ from .service import finding_to_dict, make_generate_fn, run_scan, summarize, tri
 
 app = FastAPI(
     title="AuthZ-Scope API",
-    version="0.3",
+    version="0.4",
     description="AI-assisted API access-control scanner (BOLA / BFLA). AI suggests, the engine decides.",
 )
+
+_DASHBOARD = Path(__file__).parent / "static" / "dashboard.html"
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard() -> str:
+    """Serve the web dashboard. It calls POST /scan on this same server."""
+    return _DASHBOARD.read_text(encoding="utf-8")
 
 
 class ScanRequest(BaseModel):

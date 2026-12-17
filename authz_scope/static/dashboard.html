@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuthZ-Scope Dashboard</title>
+<style>
+  :root { --ink:#1a1a2e; --muted:#5a5a72; --line:#e6e6ef; --bg:#f4f5fa; --panel:#fff;
+          --crit:#b00020; --high:#d64545; --med:#c98a00; --low:#3a86c8; --good:#2e9e5b; --accent:#d64545; }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:var(--ink);
+         margin:0; background:var(--bg); line-height:1.5; }
+  .wrap { max-width:1000px; margin:0 auto; padding:28px 24px 72px; }
+  header { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:24px; }
+  h1 .ai { color:var(--accent); }
+  .tag { font-size:12px; color:var(--muted); }
+  .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:18px 0 6px;
+              background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .controls input[type=text] { flex:1; min-width:220px; font-size:14px; padding:9px 11px;
+              border:1px solid var(--line); border-radius:8px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .controls label { font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  button { background:var(--ink); color:#fff; border:0; border-radius:8px; padding:10px 20px;
+           font-size:14px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  .status { font-size:13px; color:var(--muted); min-height:20px; margin:8px 2px; }
+  .status.err { color:var(--crit); }
+  .stats { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 18px; }
+  .stat { flex:1; min-width:120px; background:var(--panel); border:1px solid var(--line);
+          border-radius:12px; padding:16px; text-align:center; }
+  .stat .n { font-size:30px; font-weight:700; }
+  .stat .l { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .stat.c .n { color:var(--high); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin:14px 0; }
+  .panel h2 { font-size:15px; margin:0 0 14px; }
+  .bar-row { display:flex; align-items:center; gap:10px; margin:7px 0; font-size:13px; }
+  .bar-row .name { width:130px; color:var(--muted); }
+  .bar-track { flex:1; background:var(--bg); border-radius:6px; height:20px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:6px; }
+  .bar-row .val { width:28px; text-align:right; font-weight:700; }
+  .finding { border:1px solid var(--line); border-left:5px solid var(--muted); border-radius:10px;
+             margin:10px 0; overflow:hidden; }
+  .finding.CONFIRMED { border-left-color:var(--high); }
+  .finding.BLOCKED { border-left-color:var(--good); }
+  .finding.NOT_A_FINDING { border-left-color:var(--muted); }
+  .finding.NEEDS_REVIEW { border-left-color:var(--med); }
+  .f-head { display:flex; align-items:center; gap:12px; padding:14px 16px; cursor:pointer; background:var(--panel); }
+  .f-head:hover { background:var(--bg); }
+  .f-head .type { font-weight:600; min-width:110px; }
+  .f-head .ep { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:var(--muted); flex:1; }
+  .pill { font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; white-space:nowrap; }
+  .pill.CONFIRMED { background:#fde8e8; color:var(--crit); }
+  .pill.BLOCKED { background:#e6f6ec; color:var(--good); }
+  .pill.NOT_A_FINDING { background:#eef0f4; color:var(--muted); }
+  .pill.NEEDS_REVIEW { background:#fff6e0; color:var(--med); }
+  .chev { color:var(--muted); transition:transform .15s; }
+  .finding.open .chev { transform:rotate(90deg); }
+  .f-body { display:none; padding:4px 16px 16px; border-top:1px solid var(--line); background:var(--panel); }
+  .finding.open .f-body { display:block; }
+  .f-body h4 { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:14px 0 6px; }
+  .meta { font-size:13px; color:var(--muted); margin:8px 0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-size:11px; text-transform:uppercase; }
+  td.mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  .inj { background:#fff4f4; border:1px solid #f3c2c2; color:var(--crit); padding:8px 10px; border-radius:8px; font-size:13px; }
+  .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  footer { margin-top:24px; font-size:12px; color:var(--muted); }
+</style></head>
+<body><div class="wrap">
+  <header>
+    <h1>AuthZ-Scope <span class="ai">Dashboard</span></h1>
+    <span class="tag">AI suggests, the engine decides &middot; BOLA / BFLA</span>
+  </header>
+
+  <div class="controls">
+    <input type="text" id="target" value="http://localhost:5000" spellcheck="false">
+    <label><input type="checkbox" id="explain" checked> AI explain</label>
+    <button id="scanBtn" onclick="runScan()">Scan</button>
+  </div>
+  <div class="status" id="status"></div>
+
+  <div id="results" style="display:none">
+    <div class="stats" id="stats"></div>
+    <div class="panel"><h2>Verdicts</h2><div id="bars"></div></div>
+    <div class="panel"><h2>Findings</h2><div id="findings"></div></div>
+  </div>
+
+  <div class="empty" id="empty">Enter a target and press <b>Scan</b> to run the access-control checks.</div>
+
+  <footer>Every verdict comes from replayed evidence. The scope allow-list is enforced on the server.</footer>
+</div>
+
+<script>
+const VERDICT_COLOR = { CONFIRMED:"#d64545", BLOCKED:"#2e9e5b", NOT_A_FINDING:"#9aa0ad", NEEDS_REVIEW:"#c98a00", SKIP:"#9aa0ad" };
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+async function runScan() {
+  const target = document.getElementById("target").value.trim();
+  const explain = document.getElementById("explain").checked;
+  const btn = document.getElementById("scanBtn");
+  const status = document.getElementById("status");
+  btn.disabled = true;
+  status.className = "status";
+  status.textContent = "Scanning " + target + (explain ? " (with AI triage, this can take a few seconds)" : "") + " ...";
+  try {
+    const res = await fetch("/scan", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ target, explain }) });
+    const data = await res.json();
+    if (data.error) { throw new Error(data.detail || data.error); }
+    render(data);
+    status.textContent = "Done \u2014 " + (data.summary.by_verdict.CONFIRMED || 0) + " confirmed of " + data.summary.total + " checks.";
+  } catch (e) {
+    status.className = "status err";
+    status.textContent = "Scan failed: " + e.message + ". Is the target (and the API) running?";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function render(data) {
+  document.getElementById("empty").style.display = "none";
+  document.getElementById("results").style.display = "block";
+  const bv = data.summary.by_verdict || {};
+
+  // summary cards
+  const stats = document.getElementById("stats");
+  stats.innerHTML = "";
+  const cards = [["Checks", data.summary.total, ""], ["Confirmed", bv.CONFIRMED || 0, "c"],
+                 ["Blocked", bv.BLOCKED || 0, ""], ["Not a finding", bv.NOT_A_FINDING || 0, ""]];
+  for (const [label, n, cls] of cards) {
+    const s = el("div", "stat " + cls);
+    s.appendChild(el("div", "n", n));
+    s.appendChild(el("div", "l", label));
+    stats.appendChild(s);
+  }
+
+  // verdict bars
+  const bars = document.getElementById("bars");
+  bars.innerHTML = "";
+  const max = Math.max(1, ...Object.values(bv));
+  for (const [v, n] of Object.entries(bv)) {
+    const row = el("div", "bar-row");
+    row.appendChild(el("div", "name", v));
+    const track = el("div", "bar-track");
+    const fill = el("div", "bar-fill");
+    fill.style.width = (100 * n / max) + "%";
+    fill.style.background = VERDICT_COLOR[v] || "#9aa0ad";
+    track.appendChild(fill);
+    row.appendChild(track);
+    row.appendChild(el("div", "val", n));
+    bars.appendChild(row);
+  }
+
+  // findings
+  const list = document.getElementById("findings");
+  list.innerHTML = "";
+  for (const f of data.findings) list.appendChild(findingCard(f));
+}
+
+function findingCard(f) {
+  const card = el("div", "finding " + f.verdict);
+  const head = el("div", "f-head");
+  head.appendChild(el("span", "type", f.type));
+  head.appendChild(el("span", "ep", f.endpoint));
+  head.appendChild(el("span", "pill " + f.verdict, f.verdict));
+  head.appendChild(el("span", "chev", "\u203A"));
+  head.onclick = () => card.classList.toggle("open");
+  card.appendChild(head);
+
+  const body = el("div", "f-body");
+  const t = f.triage;
+  if (t) {
+    body.appendChild(Object.assign(el("div", "meta"),
+      { textContent: t.owasp + " \u00B7 " + t.cwe + " \u00B7 CVSS " + t.cvss_score + " \u00B7 source: " + t.source }));
+    body.appendChild(el("p", null, t.explanation));
+    if (t.injection_flags && t.injection_flags.length) {
+      body.appendChild(el("div", "inj", "\u26A0 Prompt-injection attempt in the response \u2014 the LLM was never allowed to set the verdict."));
+    }
+  } else {
+    body.appendChild(el("p", null, f.reason));
+  }
+
+  const h = el("h4", null, "Evidence");
+  body.appendChild(h);
+  const tbl = el("table");
+  const thead = el("tr");
+  for (const c of ["Identity", "Method", "URL", "Status"]) thead.appendChild(el("th", null, c));
+  tbl.appendChild(thead);
+  for (const ev of f.evidence) {
+    const tr = el("tr");
+    tr.appendChild(el("td", null, ev.identity));
+    tr.appendChild(el("td", null, ev.method));
+    tr.appendChild(el("td", "mono", ev.url));
+    tr.appendChild(el("td", null, ev.status));
+    tbl.appendChild(tr);
+  }
+  body.appendChild(tbl);
+
+  if (t) {
+    body.appendChild(el("h4", null, "Impact"));
+    const ul = el("ul");
+    for (const i of t.impact) ul.appendChild(el("li", null, i));
+    body.appendChild(ul);
+    body.appendChild(el("h4", null, "Fix"));
+    body.appendChild(el("p", null, t.fix));
+  }
+  card.appendChild(body);
+  return card;
+}
+
+// Auto-run one scan on load so the dashboard is useful immediately.
+window.addEventListener("DOMContentLoaded", runScan);
+</script>
+</body></html>

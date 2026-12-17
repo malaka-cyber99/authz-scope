@@ -18,6 +18,13 @@ def test_health():
     assert r.json()["tool"] == "AuthZ-Scope"
 
 
+def test_dashboard_served():
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
+    assert "AuthZ-Scope" in r.text and "Dashboard" in r.text
+
+
 def test_scan_out_of_scope_is_refused():
     r = client.post("/scan", json={"target": "http://evil.example.com"})
     assert r.status_code == 200
