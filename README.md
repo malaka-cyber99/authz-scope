@@ -67,6 +67,16 @@ only scan authorized hosts.
 
 ![REST API docs](docs/screenshots/v0.3-api-docs.png)
 
+
+## Web dashboard (v0.4)
+
+A visual dashboard is served by the API at `/` — run a scan from the browser, see a
+verdict chart and severity summary, and expand any finding for its evidence and
+AI-written explanation. One FastAPI service serves all three: the dashboard (`/`),
+the JSON API (`/scan`), and interactive docs (`/docs`).
+
+![Dashboard](docs/screenshots/v0.4-dashboard.png)
+
 ## Lab setup (Day 1)
 
 Requirements: Docker Desktop.
