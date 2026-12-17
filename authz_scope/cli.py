@@ -1,25 +1,24 @@
 """Command-line interface. Run a scan against the VAmPI lab and print the results.
 
 Usage:
-    authz-scope scan --target http://localhost:5000     # vulnerable
-    authz-scope scan --target http://localhost:5001     # secure (should find nothing)
+    authz-scope scan --target http://localhost:5000              # vulnerable
+    authz-scope scan --target http://localhost:5001              # secure (finds nothing)
+    authz-scope scan --target http://localhost:5000 --explain    # + AI write-ups
+    authz-scope scan --target http://localhost:5000 --report out.html
 """
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 from rich.console import Console
+from rich.panel import Panel
 from rich.table import Table
 
-from rich.panel import Panel
-
-from .ai.client import OllamaClient
-from .ai.triage import triage_finding
-from .client import ScopedClient
-from .config import load_scope
-from .lab import vampi
 from .models import Verdict
-from .scope_guard import ScopeGuard
+from .report import build_html_report
+from .service import make_generate_fn, run_scan, triage_confirmed
 
 app = typer.Typer(add_completion=False, help="AuthZ-Scope: API access-control scanner.")
 console = Console()
@@ -44,25 +43,20 @@ VERDICT_STYLE = {
 def scan(
     target: str = typer.Option("http://localhost:5000", help="Base URL of the VAmPI target."),
     explain: bool = typer.Option(False, "--explain", help="Use the local LLM to explain confirmed findings."),
-    model: str = typer.Option("qwen2.5-coder:7b", help="Ollama model for --explain."),
+    report: str = typer.Option(None, "--report", help="Write an HTML report to this path."),
+    model: str = typer.Option("qwen2.5-coder:7b", help="Ollama model for --explain / --report."),
 ):
     """Run all access-control checks against a VAmPI target and print a results table."""
-    scope = load_scope()
-    guard = ScopeGuard(scope)
-    client = ScopedClient(guard)
-
     console.print(f"[bold]AuthZ-Scope[/bold] scanning [cyan]{target}[/cyan]")
     console.print("  setting up the lab and running checks ...")
 
     try:
-        findings = vampi.run_all_checks(client, target)
+        findings = run_scan(target)
     except Exception as exc:  # noqa: BLE001 -- show the user a clean message
         console.print(f"[bold red]Error:[/bold red] {exc}")
         raise typer.Exit(code=1)
-    finally:
-        client.close()
 
-    # Build a results table.
+    # Results table.
     table = Table(title=f"AuthZ-Scope results for {target}")
     table.add_column("Type", style="cyan", no_wrap=True)
     table.add_column("Endpoint")
@@ -75,12 +69,7 @@ def scan(
             confirmed += 1
         style = VERDICT_STYLE.get(f.verdict, "white")
         evidence = "  ".join(f"{ev.identity}->{ev.status}" for ev in f.evidence)
-        table.add_row(
-            f.test_type,
-            f.endpoint,
-            f"[{style}]{f.verdict.value}[/{style}]",
-            evidence,
-        )
+        table.add_row(f.test_type, f.endpoint, f"[{style}]{f.verdict.value}[/{style}]", evidence)
 
     console.print(table)
     console.print(
@@ -88,39 +77,47 @@ def scan(
         "Every verdict is backed by the evidence above."
     )
 
-    if explain:
-        _explain_findings([f for f in findings if f.verdict is Verdict.CONFIRMED], model)
+    # AI triage runs once if either --explain or --report needs it.
+    triages: dict = {}
+    if explain or report:
+        triages = _triage(findings, model, show_panels=explain)
+
+    if report:
+        out = Path(report)
+        out.write_text(build_html_report(target, findings, triages), encoding="utf-8")
+        console.print(f"\n[green]Report written:[/green] {out.resolve()}")
+        console.print("  Open it in a browser and use Print \u2192 Save as PDF for a PDF copy.")
 
 
-def _explain_findings(confirmed_findings, model: str) -> None:
-    """Run AI triage on confirmed findings and print a write-up for each."""
-    if not confirmed_findings:
-        return
+def _triage(findings, model: str, show_panels: bool) -> dict:
+    """Triage confirmed findings (LLM if reachable, else fallback); optionally print."""
+    confirmed = [f for f in findings if f.verdict is Verdict.CONFIRMED]
+    if not confirmed:
+        return {}
 
-    # Use the local LLM if it is up; otherwise fall back to templates.
-    llm = OllamaClient(model=model)
-    generate_fn = None
-    if llm.is_available():
-        generate_fn = lambda prompt: llm.generate(prompt)  # noqa: E731
-        console.print(f"\n[bold]AI triage[/bold] using [cyan]{model}[/cyan] ...")
+    generate_fn, used = make_generate_fn(model)
+    if used:
+        console.print(f"\n[bold]AI triage[/bold] using [cyan]{used}[/cyan] ...")
     else:
         console.print("\n[yellow]Ollama not reachable — using template fallback for triage.[/yellow]")
 
-    for f in confirmed_findings:
-        t = triage_finding(f, generate_fn=generate_fn)
-        lines = [
-            f"[bold]{t.title}[/bold]  ([dim]{t.source}[/dim])",
-            f"OWASP {t.owasp} · {t.cwe} · CVSS {t.cvss_score} ({t.cvss_vector})",
-            "",
-            t.explanation,
-            "",
-            "Impact:",
-        ]
-        lines += [f"  - {i}" for i in t.impact]
-        lines += ["", f"Fix: {t.fix}"]
-        if t.injection_flags:
-            lines += ["", f"[bold red]⚠ Prompt-injection attempt in the response:[/bold red] {t.injection_flags}"]
-        console.print(Panel("\n".join(lines), title=f"{f.test_type}  {f.endpoint}", expand=False))
+    results = triage_confirmed(findings, generate_fn)
+
+    if show_panels:
+        for f in confirmed:
+            t = results[id(f)]
+            lines = [
+                f"[bold]{t.title}[/bold]  ([dim]{t.source}[/dim])",
+                f"OWASP {t.owasp} · {t.cwe} · CVSS {t.cvss_score} ({t.cvss_vector})",
+                "", t.explanation, "", "Impact:",
+            ]
+            lines += [f"  - {i}" for i in t.impact]
+            lines += ["", f"Fix: {t.fix}"]
+            if t.injection_flags:
+                lines += ["", f"[bold red]⚠ Prompt-injection attempt:[/bold red] {t.injection_flags}"]
+            console.print(Panel("\n".join(lines), title=f"{f.test_type}  {f.endpoint}", expand=False))
+
+    return results
 
 
 if __name__ == "__main__":
