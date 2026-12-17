@@ -31,7 +31,7 @@ helps — and to distrust it where it cannot be relied on.
 response that back it up.
 
 > Status: the deterministic engine and the "engine decides" guardrail are in place
-> (v0.1). The local-LLM planner and triage land in v0.2.   
+The local-LLM planner and triage are now shipped in v0.2 — every verdict comes from the engine; the AI only explains.
 
 ## How it will work
 
@@ -43,6 +43,10 @@ Running against the vulnerable VAmPI (confirmed) and the secure build (blocked):
 2. A local LLM (Ollama) plans tests: which parameters are object IDs, who owns what, which routes are admin-only.
 3. The engine replays each request as the owner, another user, an admin and no token.
 4. A finding is reported only when the evidence proves it. The AI suggests; the engine decides.
+
+**AI triage in action** — the local model (qwen2.5-coder) writes the explanation, impact, and fix, while the engine sets every verdict and the CVSS score comes from a library, not the LLM:
+
+![AI triage output](docs/screenshots/v0.2-ai-triage.png)
 
 ## Lab setup (Day 1)
 
