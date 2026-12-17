@@ -47,6 +47,25 @@ Running against the vulnerable VAmPI (confirmed) and the secure build (blocked):
 **AI triage in action** — the local model (qwen2.5-coder) writes the explanation, impact, and fix, while the engine sets every verdict and the CVSS score comes from a library, not the LLM:
 
 ![AI triage output](docs/screenshots/v0.2-ai-triage.png)
+## Reporting & REST API (v0.3)
+
+**HTML report** — `--report` writes a self-contained, print-to-PDF report: an
+executive summary, severity breakdown, and every confirmed finding with its CVSS
+score, OWASP/CWE mapping, replayed evidence, and an AI-written explanation and fix.
+
+    python -m authz_scope.cli scan --target http://localhost:5000 --explain --report report.html
+
+![HTML report](docs/screenshots/v0.3-report.png)
+
+**REST API** — run the scanner as a FastAPI service with interactive docs:
+
+    uvicorn authz_scope.api:app --reload   # http://127.0.0.1:8000/docs
+
+`POST /scan` returns findings as JSON (verdict, evidence, AI triage); `POST /report`
+returns the HTML. The scope allow-list is enforced on every request, so the API can
+only scan authorized hosts.
+
+![REST API docs](docs/screenshots/v0.3-api-docs.png)
 
 ## Lab setup (Day 1)
 
