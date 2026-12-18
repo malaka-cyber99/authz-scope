@@ -106,3 +106,21 @@ For authorized security testing only. See [DISCLAIMER.md](DISCLAIMER.md).
 ## License
 
 MIT
+
+
+## Benchmark vs OWASP ZAP
+
+Run against the same vulnerable VAmPI target, OWASP ZAP (117 active-scan rules)
+reported only 3 generic HTTP-header warnings and **zero access-control
+vulnerabilities**. AuthZ-Scope confirmed two BOLA findings on the same target —
+including a password takeover (CVSS 8.1) — with replayed evidence and no false positives.
+
+| | OWASP ZAP | AuthZ-Scope |
+| --- | --- | --- |
+| BOLA / BFLA detected | none | **2 confirmed** |
+| Critical findings | 0 | 2 (CVSS 6.5, 8.1) |
+| False positives | n/a | 0 |
+
+Generic DAST scanners test one request as one user, so they structurally miss broken
+object/function-level authorization (OWASP API #1 and #5). See
+[benchmarks/BENCHMARK.md](benchmarks/BENCHMARK.md) for the full comparison.
